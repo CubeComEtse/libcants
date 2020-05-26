@@ -55,6 +55,7 @@ struct sb_session {
 	TimeOut_t timeout_state; /**< time of last valid received packet */
 	TickType_t timeout; /**< remaining time before session expires */
 	uint8_t source; /**< node ID of initiator of this Set Block session */
+	uint8_t destination; /**< node ID of destination of this Set Block session */
 	uint8_t state; /**< current state of this session, one of ::sb_state */
 	uint8_t max_seq; /**< Maximum sequence number in this session */
 	uint8_t last_blk_size; /**< Size of last block */
@@ -73,7 +74,8 @@ struct gb_session {
 	uint8_t bitmap[8]; /**<  bitmap, represents which packet to send */
 	TimeOut_t timeout_state; /**< time of last valid received packet */
 	TickType_t timeout; /**< remaining time before session expires or when to send new data burst */
-	uint8_t source; /**< node ID of initiator of this get Block session */
+	uint8_t source; /**< node ID of initiator of this Get Block session */
+	uint8_t destination; /**< node ID of destination of this Get Block session */
 	uint8_t state; /**< current state of this session, one of ::gb_state */
 	uint8_t max_seq; /**< Maximum sequence number in this session */
 	uint8_t cur_seq; /**< Sequence number of next block sent */
@@ -133,6 +135,7 @@ static struct sb_session *block_get_sb_session(struct cants_msg *msg)
 
 		/* match session based on source ID */
 		if (session->source == msg->source &&
+			session->destination == msg->destination &&
 			session->state != sb_state_idle)
 			return session;
 	}
@@ -235,6 +238,7 @@ static LOW_TEXT void cants_setblock_task(void *arg)
 				if (!nack) {
 					/* initialize session state */
 					session->source = msg.source;
+					session->destination = msg.destination;
 					session->max_seq = seq;
 					memset(session->bitmap, 0, sizeof(session->bitmap));
 					session->state = sb_state_receiving;
@@ -254,7 +258,7 @@ static LOW_TEXT void cants_setblock_task(void *arg)
 				if (msg.length == 0) {
 					nack = 0;
 					msg.destination = msg.source;
-					msg.source = CANTS_NODE_ID;
+					msg.source = session->destination;
 					msg.command = BLOCK_RA_SB_REPORT << BLOCK_RA_SHIFT;
 					if ((session->state == sb_state_writing && session->done) ||
 						(session->state == sb_state_done))
@@ -348,6 +352,7 @@ static struct gb_session *block_get_gb_session(struct cants_msg *msg)
 
 		/* match session based on source ID */
 		if (session->source == msg->source &&
+			session->destination == msg->destination &&
 			session->state != gb_state_idle)
 			return session;
 	}
@@ -397,7 +402,7 @@ static void block_gb_burst(struct gb_session *session)
 
 	/* prepare static fields for messages */
 	msg.destination = session->source;
-	msg.source = CANTS_NODE_ID;
+	msg.source = session->destination;
 	msg.length = 8;
 	msg.type = cants_type_get_block;
 
@@ -484,6 +489,7 @@ static LOW_TEXT void cants_getblock(void *arg)
 				if (!nack) {
 					/* initialize session state */
 					session->source = msg.source;
+					session->destination = msg.destination;
 					session->max_seq = seq;
 					session->state = gb_state_wait_on_start;
 					block_send_ack(&msg, 1, 1);
@@ -612,9 +618,12 @@ uint8_t block_process(struct cants_msg *msg)
 
 void block_send_ack(struct cants_msg *msg, uint8_t ack, uint8_t wait_allowed)
 {
+	uint8_t dst_id;
+
 	/* set source and destination address */
+	dst_id = msg->destination;
 	msg->destination = msg->source;
-	msg->source = CANTS_NODE_ID;
+	msg->source = dst_id;
 
 	/* set ack or nack flag */
 	if (ack) {

@@ -40,6 +40,7 @@ enum cants_client_status {
 	cants_client_status_invalid, /**< invalid transfer parameters */
 	cants_client_status_timeout, /**< transfer timeouted */
 	cants_client_status_nack, /**< remote node rejected transfer */
+	cants_client_status_queue_full, /**< not enough space in queue */
 };
 /**
  *@}
@@ -155,9 +156,9 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 /**
  * @brief Execute client communication with remote node
  * @param [in] request Request to process
- * @retval non-zero if request was queued for executing successfully, 0 otherwise
+ * @retval None. All errors are reported through callback.
  */
-uint8_t cants_client_request(struct cants_request *request);
+void cants_client_request(struct cants_request *request);
 
 /**
  * @brief Execute client communication with remote node. It's guaranteed to be queued

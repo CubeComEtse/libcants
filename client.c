@@ -381,12 +381,15 @@ static uint8_t client_validate_request(struct cants_request *request)
 	return valid;
 }
 
-uint8_t cants_client_request(struct cants_request *request)
+void cants_client_request(struct cants_request *request)
 {
 	if (!client_validate_request(request))
-		return 0;
+		return;
 
-	return xQueueSendToBack(request_queue, request, 10) != errQUEUE_FULL;
+	if (xQueueSendToBack(request_queue, request, 10) == errQUEUE_FULL) {
+		if (request->finished_cb)
+			request->finished_cb(request, cants_client_status_queue_full);
+	}
 }
 
 void cants_client_priority_request(struct cants_request *request)

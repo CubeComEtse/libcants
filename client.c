@@ -8,7 +8,7 @@
 #include "task.h"
 #include "tctm.h"
 
-#define GET_DONE_BIT(value) (value & (1 << 6))
+#define GET_DONE_BIT(value) ((value) & (1 << 6))
 
 #define BLOCK_STATE_REQUEST 0
 #define BLOCK_STATE_DATA    1

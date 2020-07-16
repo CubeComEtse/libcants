@@ -392,6 +392,21 @@ void cants_client_request(struct cants_request *request)
 	}
 }
 
+uint8_t cants_client_request_from_isr(struct cants_request *request)
+{
+	BaseType_t yield = pdFALSE;
+
+	if (!client_validate_request(request))
+		return 0;
+
+	if (xQueueSendToBackFromISR(request_queue, request, &yield) == errQUEUE_FULL) {
+		if (request->finished_cb)
+			request->finished_cb(request, cants_client_status_queue_full);
+	}
+
+	return yield;
+}
+
 void cants_client_priority_request(struct cants_request *request)
 {
 	if (!client_validate_request(request))

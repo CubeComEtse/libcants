@@ -161,6 +161,14 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 void cants_client_request(struct cants_request *request);
 
 /**
+ * @brief Execute client communication with remote node from ISR
+ * @param [in] request Request to process
+ * @retval 0 if there is no need to yield, any other value, ISR should yield.
+ *         All errors are reported through callback.
+ */
+uint8_t cants_client_request_from_isr(struct cants_request *request);
+
+/**
  * @brief Execute client communication with remote node. It's guaranteed to be queued
  *        in the front of the queue and it might drop oldest request if queue is full.
  * @param [in] request Request to process

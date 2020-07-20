@@ -139,6 +139,25 @@ static uint8_t client_telemetry(struct cants_request *req, struct cants_msg *msg
 	return cants_client_status_nack;
 }
 
+static uint8_t client_compare_addresses(uint8_t len1, uint8_t *addr1, uint8_t len2, uint8_t *addr2)
+{
+	if (len1 > 8 || len2 > 8)
+		return 0;
+
+	/* trim trailing zeros */
+	while (len1 && !addr1[len1 - 1])
+		--len1;
+
+	while (len2 && !addr2[len2 - 1])
+		--len2;
+
+	/* lengths must match and must be at least 1 byte */
+	if (!len1 || !len2 || len1 != len2)
+		return 0;
+
+	return !memcmp(addr1, addr2, len1);
+}
+
 static uint8_t client_filter_block(struct cants_msg *msg, void *data)
 {
 	struct block_state *state = data;
@@ -147,8 +166,7 @@ static uint8_t client_filter_block(struct cants_msg *msg, void *data)
 	case BLOCK_STATE_REQUEST:
 		/* check for ack */
 		if (msg->command == ((state->blk_count - 1) | (BLOCK_RA_ACK << BLOCK_RA_SHIFT)) &&
-			msg->length == state->req->u.block.addr_len &&
-			!memcmp(msg->data, state->req->u.block.addr, msg->length))
+				client_compare_addresses(msg->length, msg->data, state->req->u.block.addr_len, state->req->u.block.addr))
 			return 1;
 
 		/* check for nack */

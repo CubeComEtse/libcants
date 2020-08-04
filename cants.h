@@ -156,9 +156,10 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 /**
  * @brief Execute client communication with remote node
  * @param [in] request Request to process
+ * @param [in] wait_time time to wait in ms in case of client request queue is full
  * @retval None. All errors are reported through callback.
  */
-void cants_client_request(struct cants_request *request);
+void cants_client_request(struct cants_request *request, uint16_t wait_time);
 
 /**
  * @brief Execute client communication with remote node from ISR

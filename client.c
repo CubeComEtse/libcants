@@ -399,12 +399,12 @@ static uint8_t client_validate_request(struct cants_request *request)
 	return valid;
 }
 
-void cants_client_request(struct cants_request *request)
+void cants_client_request(struct cants_request *request, uint16_t wait_time)
 {
 	if (!client_validate_request(request))
 		return;
 
-	if (xQueueSendToBack(request_queue, request, 10) == errQUEUE_FULL) {
+	if (xQueueSendToBack(request_queue, request, wait_time) == errQUEUE_FULL) {
 		if (request->finished_cb)
 			request->finished_cb(request, cants_client_status_queue_full);
 	}

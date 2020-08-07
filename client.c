@@ -433,7 +433,10 @@ void cants_client_priority_request(struct cants_request *request)
 	taskENTER_CRITICAL();
 	if (uxQueueSpacesAvailable(request_queue) == 0) {
 		struct cants_request tmp;
+
 		xQueueReceive(request_queue, &tmp, 0);
+		if (tmp.finished_cb)
+			tmp.finished_cb(&tmp, cants_client_status_queue_full);
 	}
 	xQueueSendToFront(request_queue, request, 0);
 	taskEXIT_CRITICAL();

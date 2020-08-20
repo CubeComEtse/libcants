@@ -144,11 +144,16 @@ static uint8_t client_compare_addresses(uint8_t len1, uint8_t *addr1, uint8_t le
 	if (len1 > 8 || len2 > 8)
 		return 0;
 
-	/* trim trailing zeros */
-	while (len1 && !addr1[len1 - 1])
+	/* Trim trailing zeros.
+	 *
+	 * Zero address should not be trimmed completely.
+	 * If address 0 is given, leave last byte un-trimmed.
+	 *
+	 * */
+	while (len1>1 && !addr1[len1 - 1])
 		--len1;
 
-	while (len2 && !addr2[len2 - 1])
+	while (len2>1 && !addr2[len2 - 1])
 		--len2;
 
 	/* lengths must match and must be at least 1 byte */

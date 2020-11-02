@@ -112,11 +112,17 @@ static GLOBAL struct gb_session gb_sessions[MAX_GB_SESSIONS];
  */
 static uint8_t block_copy_address(struct cants_msg *msg, ADDRESS_TYPE *address)
 {
-	if (msg->length == 0 || msg->length > sizeof(*address))
+	uint8_t len = msg->length;
+
+	/* trim trailing zeros */
+	while (len > 1 && !msg->data[len - 1])
+			--len;
+
+	if (len == 0 || len > sizeof(*address))
 		return 0;
 
 	*address = 0;
-	memcpy(address, msg->data, msg->length);
+	memcpy(address, msg->data, len);
 
 	return 1;
 }

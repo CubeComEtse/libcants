@@ -256,7 +256,13 @@ static uint8_t client_sb_handler(struct cants_msg *msg, struct block_state *stat
 
 	/* if done bit is not set, we have to wait a while longer */
 	if (finished && !GET_DONE_BIT(response.command)) {
-		for (tries = CLIENT_SB_REPORT_RETRY, finished = 0; tries > 0 && !finished; tries--) {
+		TickType_t wait_time = CLIENT_SB_MAX_DONE_TIMEOUT;
+		TimeOut_t timeout;
+
+		vTaskSetTimeOutState(&timeout);
+
+		for (tries = CLIENT_SB_REPORT_RETRY, finished = 0; tries > 0 && !finished
+						&& (xTaskCheckForTimeOut(&timeout, &wait_time) == pdFALSE); tries--) {
 			/* wait a bit for processing to finish */
 			vTaskDelay(CLIENT_SB_REPORT_DELAY);
 			/* get report */

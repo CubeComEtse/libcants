@@ -335,14 +335,13 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, bl
 		return cants_client_status_nack;
 
 	status = handler(msg, &state);
-	if (status == cants_client_status_success) {
-		/* get block abort */
-		msg->command = BLOCK_RA_ABORT << BLOCK_RA_SHIFT;
-		msg->length = 0;
-		state.state = BLOCK_STATE_ABORT;
 
-		client_retry_request(msg, &response, client_filter_block, &state);
-	}
+	/* get block abort */
+	msg->command = BLOCK_RA_ABORT << BLOCK_RA_SHIFT;
+	msg->length = 0;
+	state.state = BLOCK_STATE_ABORT;
+
+	client_retry_request(msg, &response, client_filter_block, &state);
 
 	return status;
 }

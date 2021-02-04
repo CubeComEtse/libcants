@@ -33,6 +33,7 @@
 #define BLOCK_RA_SB_TRANSFER 1U /**< Set Block RA transfer  */
 #define BLOCK_RA_SB_STATUS   6U /**< Set Block RA status */
 #define BLOCK_RA_SB_REPORT   7U /**< Set Block RA report */
+#define BLOCK_RA_SB_DONE     6U /**< Set Block RA done bit */
 /**
  *@}
  */

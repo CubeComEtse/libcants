@@ -256,7 +256,13 @@ static uint8_t client_sb_handler(struct cants_msg *msg, struct block_state *stat
 
 	/* if done bit is not set, we have to wait a while longer */
 	if (finished && !GET_DONE_BIT(response.command)) {
-		for (tries = CLIENT_SB_REPORT_RETRY, finished = 0; tries > 0 && !finished; tries--) {
+		TickType_t wait_time = CLIENT_SB_MAX_DONE_TIMEOUT;
+		TimeOut_t timeout;
+
+		vTaskSetTimeOutState(&timeout);
+
+		for (tries = CLIENT_SB_REPORT_RETRY, finished = 0; tries > 0 && !finished
+						&& (xTaskCheckForTimeOut(&timeout, &wait_time) == pdFALSE); tries--) {
 			/* wait a bit for processing to finish */
 			vTaskDelay(CLIENT_SB_REPORT_DELAY);
 			/* get report */
@@ -329,14 +335,13 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, bl
 		return cants_client_status_nack;
 
 	status = handler(msg, &state);
-	if (status == cants_client_status_success) {
-		/* get block abort */
-		msg->command = BLOCK_RA_ABORT << BLOCK_RA_SHIFT;
-		msg->length = 0;
-		state.state = BLOCK_STATE_ABORT;
 
-		client_retry_request(msg, &response, client_filter_block, &state);
-	}
+	/* get block abort */
+	msg->command = BLOCK_RA_ABORT << BLOCK_RA_SHIFT;
+	msg->length = 0;
+	state.state = BLOCK_STATE_ABORT;
+
+	client_retry_request(msg, &response, client_filter_block, &state);
 
 	return status;
 }

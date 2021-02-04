@@ -40,6 +40,7 @@
 #define CLIENT_RESPONSE_TIMEOUT 1000
 #define CLIENT_SB_REPORT_DELAY 10
 #define CLIENT_SB_REPORT_RETRY 30
+#define CLIENT_SB_MAX_DONE_TIMEOUT 3000 /**< maximum SB done bit timeout */
 
 /* task stack sizes and priorities */
 #define DISPATCHER_STACK_SIZE configMINIMAL_STACK_SIZE

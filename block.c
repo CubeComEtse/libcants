@@ -264,8 +264,7 @@ static LOW_TEXT void cants_setblock_task(void *arg)
 						msg.destination = msg.source;
 						msg.source = session->destination;
 						msg.command = BLOCK_RA_SB_REPORT << BLOCK_RA_SHIFT;
-						if ((session->success) &&
-							(session->state == sb_state_done))
+						if (session->finished && session->success)
 							msg.command |= 1U << BLOCK_RA_SB_DONE;
 						msg.length = (session->max_seq + 1 + 7) / 8;
 						memcpy(msg.data, session->bitmap, msg.length);

@@ -321,7 +321,7 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, bl
 	state.blk_count = (req->u.block.size + 7) / 8;
 	state.req = req;
 
-	/* get block request */
+	/* get/set block request */
 	msg->command = (state.blk_count - 1) | (BLOCK_RA_REQUEST << BLOCK_RA_SHIFT);
 	msg->length = req->u.block.addr_len;
 	memcpy(msg->data, req->u.block.addr, 8);
@@ -336,7 +336,7 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, bl
 
 	status = handler(msg, &state);
 
-	/* get block abort */
+	/* get/set block abort */
 	msg->command = BLOCK_RA_ABORT << BLOCK_RA_SHIFT;
 	msg->length = 0;
 	state.state = BLOCK_STATE_ABORT;

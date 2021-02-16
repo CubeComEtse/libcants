@@ -248,11 +248,13 @@ uint8_t cants_validate_write_address(uint8_t src, uint8_t dst, ADDRESS_TYPE addr
  * @param [in] address Set Block destination address
  * @param [in] buffer Buffer, which holds data to write
  * @param [in] size Size of the buffer
- * @param [in] success Address of success flag, which must be set to non-zero value when data processing has succeeded.
- * @param [in] finished Address of finished flag, which must be set to non-zero value when data processing has been finished.
+ * @param [in,out] success Address of success flag, which must be set to non-zero value when data processing has succeeded.
+ * @param [out] finished Address of finished flag, which must be set to non-zero value when data processing has been finished.
+ * @param [in] cookie \p success and \p finished should be set only if \p success contain same value as \p cookie.
  * @retval non-zero value if data processing has started successfully, 0 otherwise
  */
-uint8_t cants_write_block_handler(uint8_t src, uint8_t dst, ADDRESS_TYPE address, uint8_t *buffer, uint16_t size, uint8_t *success, uint8_t *finished);
+uint8_t cants_write_block_handler(uint8_t src, uint8_t dst, ADDRESS_TYPE address, uint8_t *buffer,
+				  uint16_t size, uint8_t *success, uint8_t *finished, uint8_t cookie);
 
 /**
  * @brief Read Block handler. End system specific implementation must be provided.

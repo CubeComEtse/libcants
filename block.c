@@ -61,6 +61,7 @@ struct sb_session {
 	uint8_t last_blk_size; /**< Size of last block */
 	uint8_t success; /**< Marks if operation has succeeded */
 	uint8_t finished; /**< Marks if data has been written */
+	uint8_t cookie; /**< Cookie for disambiguation of different sessions */
 };
 /**
  *@}
@@ -241,9 +242,8 @@ static LOW_TEXT void cants_setblock_task(void *arg)
 						/* initialize session state */
 						session->source = msg.source;
 						session->destination = msg.destination;
-						session->success = 0;
-						session->finished = 0;
 						session->max_seq = seq;
+						session->cookie++;
 						memset(session->bitmap, 0, sizeof(session->bitmap));
 						session->state = sb_state_receiving;
 						block_send_ack(&msg, 1, 1);
@@ -264,7 +264,8 @@ static LOW_TEXT void cants_setblock_task(void *arg)
 						msg.destination = msg.source;
 						msg.source = session->destination;
 						msg.command = BLOCK_RA_SB_REPORT << BLOCK_RA_SHIFT;
-						if (session->finished && session->success)
+						if (session->state >= sb_state_writing &&
+						    session->finished && session->success)
 							msg.command |= 1U << BLOCK_RA_SB_DONE;
 						msg.length = (session->max_seq + 1 + 7) / 8;
 						memcpy(msg.data, session->bitmap, msg.length);
@@ -292,10 +293,15 @@ static LOW_TEXT void cants_setblock_task(void *arg)
 							/* if all data transfer has been received, start processing the data */
 							if (bitmap_check_full(session->bitmap, session->max_seq + 1)) {
 								uint16_t size = session->max_seq * 8 + session->last_blk_size;
+
+								session->success = session->cookie;
+								session->finished = 0;
 								session->state = sb_state_writing;
+
 								cants_write_block_handler(msg.source, msg.destination,
 										session->address, session->buffer,
-										size, &session->success, &session->finished);
+										size, &session->success,
+										&session->finished, session->cookie);
 							}
 						}
 					}

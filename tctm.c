@@ -157,7 +157,7 @@ static LOW_TEXT void cants_tc(void *arg)
 	}
 }
 
-void tctm_init(const struct cants_keepalive_cfg *cfg)
+static void tctm_create_tc_task(void)
 {
 	TaskParameters_t tc_task = {
 		cants_tc,
@@ -169,6 +169,15 @@ void tctm_init(const struct cants_keepalive_cfg *cfg)
 		DEFAULT_MPU_REGIONS,
 		&tc_task_buffer
 	};
+
+	tc_queue = xQueueCreateStatic(TC_QUEUE_LEN, sizeof(struct cants_msg),
+				tc_queue_buffer, &tc_queue_struct);
+
+	xTaskCreateRestrictedStatic(&tc_task, NULL);
+}
+
+static void tctm_create_tm_task(void)
+{
 	TaskParameters_t tm_task = {
 		cants_tm,
 		"CANTSTM",
@@ -180,20 +189,21 @@ void tctm_init(const struct cants_keepalive_cfg *cfg)
 		&tm_task_buffer
 	};
 
+	tm_queue = xQueueCreateStatic(TM_QUEUE_LEN, sizeof(struct cants_msg),
+			tm_queue_buffer, &tm_queue_struct);
+
+	xTaskCreateRestrictedStatic(&tm_task, &tm_handle);
+}
+
+void tctm_init(const struct cants_keepalive_cfg *cfg)
+{
+
 	ka_config = *cfg;
 	utm_ch = ka_config.utm_ch_min;
 	force_keepalive = 0;
 
-	/* initialize TC and TM queues */
-	tc_queue = xQueueCreateStatic(TC_QUEUE_LEN, sizeof(struct cants_msg),
-			tc_queue_buffer, &tc_queue_struct);
-
-	tm_queue = xQueueCreateStatic(TM_QUEUE_LEN, sizeof(struct cants_msg),
-			tm_queue_buffer, &tm_queue_struct);
-
-	/* initialize TC and TM tasks */
-	xTaskCreateRestrictedStatic(&tc_task, NULL);
-	xTaskCreateRestrictedStatic(&tm_task, &tm_handle);
+	tctm_create_tc_task();
+	tctm_create_tm_task();
 }
 
 uint8_t tctm_process(struct cants_msg *msg)

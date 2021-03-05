@@ -558,7 +558,7 @@ static LOW_TEXT void cants_getblock(void *arg)
 	}
 }
 
-void block_init(void)
+static void block_create_gb_task(void)
 {
 	TaskParameters_t gb_task = {
 		cants_getblock,
@@ -570,6 +570,15 @@ void block_init(void)
 		DEFAULT_MPU_REGIONS,
 		&getblock_task_buffer
 	};
+
+	getblock_queue = xQueueCreateStatic(GETBLOCK_QUEUE_LEN, sizeof(struct cants_msg),
+			getblock_queue_buffer, &getblock_queue_struct);
+
+	xTaskCreateRestrictedStatic(&gb_task, NULL);
+}
+
+static void block_create_sb_task(void)
+{
 	TaskParameters_t sb_task = {
 		cants_setblock_task,
 		"CANTSSB",
@@ -581,15 +590,16 @@ void block_init(void)
 		&setblock_task_buffer
 	};
 
-	/* initialize Set and Get Block queues */
 	setblock_queue = xQueueCreateStatic(SETBLOCK_QUEUE_LEN, sizeof(struct cants_msg),
 			setblock_queue_buffer, &setblock_queue_struct);
-	getblock_queue = xQueueCreateStatic(GETBLOCK_QUEUE_LEN, sizeof(struct cants_msg),
-			getblock_queue_buffer, &getblock_queue_struct);
 
-	/* initialize Set and Get Block tasks */
-	xTaskCreateRestrictedStatic(&gb_task, NULL);
 	xTaskCreateRestrictedStatic(&sb_task, NULL);
+}
+
+void block_init(void)
+{
+	block_create_gb_task();
+	block_create_sb_task();
 }
 
 uint8_t block_process(struct cants_msg *msg)

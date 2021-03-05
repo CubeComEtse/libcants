@@ -94,8 +94,7 @@ static LOW_TEXT void cants_dispatcher(void *arg)
 	}
 }
 
-
-void cants_init(const struct cants_keepalive_cfg *cfg)
+static void cants_create_dispatch_task(void)
 {
 	TaskParameters_t task = {
 		cants_dispatcher,
@@ -108,17 +107,20 @@ void cants_init(const struct cants_keepalive_cfg *cfg)
 		&dispatcher_task_buffer
 	};
 
+	dispatcher_queue = xQueueCreateStatic(DISPATCHER_QUEUE_LEN, sizeof(struct cants_msg),
+			dispatcher_queue_buffer, &dispatcher_queue_struct);
+
+	xTaskCreateRestrictedStatic(&task, NULL);
+}
+
+void cants_init(const struct cants_keepalive_cfg *cfg)
+{
 	/* initialize TC, TM, block transfer and client part of the stack */
 	block_init();
 	client_init();
 	tctm_init(cfg);
 
-	/* initialize dispatcher queue */
-	dispatcher_queue = xQueueCreateStatic(DISPATCHER_QUEUE_LEN, sizeof(struct cants_msg),
-		dispatcher_queue_buffer, &dispatcher_queue_struct);
-
-	/* initialize dispatcher task */
-	xTaskCreateRestrictedStatic(&task, NULL);
+	cants_create_dispatch_task();
 }
 
 /**

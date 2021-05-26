@@ -69,7 +69,8 @@ static LOW_TEXT void cants_dispatcher(void *arg)
 			 */
 			switch (msg.type) {
 			case cants_type_time_sync:
-				cants_time_sync_handler(msg.length, msg.data);
+				if (msg.length)
+					cants_time_sync_handler(msg.length, msg.data);
 				break;
 			case cants_type_unsolicited_tm:
 				cants_unsolicited_handler(&msg);

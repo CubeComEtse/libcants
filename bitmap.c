@@ -80,9 +80,11 @@ uint8_t bitmap_validate(uint8_t *bitmap, uint8_t length, uint8_t bit_count)
 	}
 
 	/* If bitmap is longer than it needs to be, higher bytes have to be 0. */
-	while (i++ < length)
+	while (i < length) {
 		if (bitmap[i])
 			return 0;
+		i++;
+	}
 
 	return 1;
 }

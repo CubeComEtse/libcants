@@ -79,7 +79,7 @@ static void cants_send_keepalive(void)
  * @param [in] arg ignored
  * @retval None
  */
-static LOW_TEXT void cants_tm(void *arg)
+static TASK_FUNC void cants_tm(void *arg)
 {
 	TickType_t wait_time = portMAX_DELAY;
 	TimeOut_t timeout;
@@ -129,7 +129,7 @@ static LOW_TEXT void cants_tm(void *arg)
  * @param [in] arg ignored
  * @retval None
  */
-static LOW_TEXT void cants_tc(void *arg)
+static TASK_FUNC void cants_tc(void *arg)
 {
 	struct cants_msg msg;
 	uint8_t channel;

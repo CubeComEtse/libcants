@@ -203,7 +203,7 @@ static void block_sb_timeout(struct sb_session *session)
  * @param [in] arg ignored
  * @retval None
  */
-static LOW_TEXT void cants_setblock_task(void *arg)
+static TASK_FUNC void cants_setblock_task(void *arg)
 {
 	TickType_t timeout = portMAX_DELAY;
 	struct sb_session *session;
@@ -451,7 +451,7 @@ static void block_gb_timeout(struct gb_session *session)
  * @param [in] arg ignored
  * @retval None
  */
-static LOW_TEXT void cants_getblock(void *arg)
+static TASK_FUNC void cants_getblock(void *arg)
 {
 	TickType_t timeout = portMAX_DELAY;
 	struct gb_session *session;

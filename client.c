@@ -346,7 +346,7 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, bl
 	return status;
 }
 
-static LOW_TEXT void cants_client(void *arg)
+static TASK_FUNC void cants_client(void *arg)
 {
 	struct cants_request request;
 	struct cants_msg msg;

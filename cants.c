@@ -51,7 +51,7 @@ uint8_t cants_dispatch(struct cants_msg *msg, uint8_t wait_time)
  * @param [in] arg ignored
  * @retval None
  */
-static LOW_TEXT void cants_dispatcher(void *arg)
+static TASK_FUNC void cants_dispatcher(void *arg)
 {
 	uint8_t tctm_nack, block_nack;
 	struct cants_msg msg;

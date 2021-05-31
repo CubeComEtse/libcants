@@ -20,6 +20,9 @@
 #ifndef GLOBAL_RO
 #define GLOBAL_RO
 #endif
+#ifndef TASK_FUNC
+#define TASK_FUNC
+#endif
 
 #define CANTS_NODE_ID 0x20 /**< address of this node */
 #define CANTS_KEEPALIVE_ID 0x01 /**< broadcast ID on which keep-alive messages are sent */

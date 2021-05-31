@@ -15,17 +15,18 @@
 #define BLOCK_STATE_ABORT   2
 #define BLOCK_STATE_REPORT  3
 
+#define BLOCK_TYPE_GET 0
+#define BLOCK_TYPE_SET 1
+
+#define FILTER_TYPE_BLOCK 0
+#define FILTER_TYPE_TC    1
+#define FILTER_TYPE_TM    2
+
 struct block_state {
 	uint8_t state;
 	uint8_t blk_count;
 	struct cants_request *req;
 };
-
-typedef uint8_t (*filter_responses_cb)(struct cants_msg *msg,
-									   void *state);
-
-typedef uint8_t (*block_handler)(struct cants_msg *msg,
-								 struct block_state *state);
 
 static GLOBAL_RO QueueHandle_t request_queue = NULL;
 static StaticQueue_t request_queue_struct;
@@ -117,7 +118,7 @@ static uint8_t client_filter_tm(struct cants_msg *msg, void *state)
 
 static uint8_t client_wait_response(struct cants_msg *request,
 									struct cants_msg *response,
-									filter_responses_cb cb,
+									uint8_t filter_type,
 									void *state)
 {
 	TickType_t wait_time = CLIENT_RESPONSE_TIMEOUT;
@@ -129,10 +130,18 @@ static uint8_t client_wait_response(struct cants_msg *request,
 		if (xQueueReceive(response_queue, response, wait_time) == pdPASS)
 			if (response->destination == request->source &&
 				response->source == request->destination &&
-				response->type == request->type &&
-				cb(response, state)) {
+				response->type == request->type) {
 
-				return 1;
+				switch (filter_type) {
+				case FILTER_TYPE_BLOCK:
+					return client_filter_block(response, state);
+				case FILTER_TYPE_TC:
+					return client_filter_tc(response, state);
+				case FILTER_TYPE_TM:
+					return client_filter_tm(response, state);
+				default:
+					return 0;
+				}
 			}
 
 	return 0;
@@ -140,7 +149,7 @@ static uint8_t client_wait_response(struct cants_msg *request,
 
 static uint8_t client_retry_request(struct cants_msg *request,
 									struct cants_msg *response,
-									filter_responses_cb cb,
+									uint8_t filter_type,
 									void *state)
 {
 	uint8_t tries;
@@ -148,7 +157,7 @@ static uint8_t client_retry_request(struct cants_msg *request,
 	for (tries = CLIENT_TRIES; tries; tries--) {
 		if (!cants_send_msg(request, 1))
 			continue;
-		if (client_wait_response(request, response, cb, state))
+		if (client_wait_response(request, response, filter_type, state))
 			return 1;
 	}
 
@@ -163,7 +172,7 @@ static uint8_t client_telecommand(struct cants_request *req, struct cants_msg *m
 	msg->length = req->u.tctm.size;
 	memcpy(msg->data, req->u.tctm.data, 8);
 
-	if (!client_retry_request(msg, &response, client_filter_tc, &req->u.tctm.channel))
+	if (!client_retry_request(msg, &response, FILTER_TYPE_TC, &req->u.tctm.channel))
 		return cants_client_status_timeout;
 
 	req->u.tctm.size = 0;
@@ -179,7 +188,7 @@ static uint8_t client_telemetry(struct cants_request *req, struct cants_msg *msg
 	msg->command = req->u.tctm.channel | TCTM_RA_REQUEST;
 	msg->length = 0;
 
-	if (!client_retry_request(msg, &response, client_filter_tm, &req->u.tctm.channel))
+	if (!client_retry_request(msg, &response, FILTER_TYPE_TM, &req->u.tctm.channel))
 		return cants_client_status_timeout;
 
 	if ((response.command & TCTM_RA_MASK) == TCTM_RA_ACK) {
@@ -244,7 +253,7 @@ static uint8_t client_sb_handler(struct cants_msg *msg, struct block_state *stat
 		msg->command = BLOCK_RA_SB_STATUS << BLOCK_RA_SHIFT;
 		msg->length = 0;
 
-		if (!client_retry_request(msg, &response, client_filter_block, state))
+		if (!client_retry_request(msg, &response, FILTER_TYPE_BLOCK, state))
 			return cants_client_status_timeout;
 
 		/* check if everything was received */
@@ -269,7 +278,7 @@ static uint8_t client_sb_handler(struct cants_msg *msg, struct block_state *stat
 			if (!cants_send_msg(msg, 1))
 				continue;
 			/* wait for response and check done bit */
-			if (client_wait_response(msg, &response, client_filter_block, state))
+			if (client_wait_response(msg, &response, FILTER_TYPE_BLOCK, state))
 				finished = GET_DONE_BIT(response.command);
 		}
 	}
@@ -296,7 +305,7 @@ static uint8_t client_gb_handler(struct cants_msg *msg, struct block_state *stat
 		if (!cants_send_msg(msg, 1))
 			continue;
 
-		while (!finished && client_wait_response(msg, &response, client_filter_block, state)) {
+		while (!finished && client_wait_response(msg, &response, FILTER_TYPE_BLOCK, state)) {
 			uint8_t seq = response.command & 0x3f;
 
 			memcpy(&state->req->u.block.buffer[(uint16_t)seq * 8], response.data, 8);
@@ -308,7 +317,7 @@ static uint8_t client_gb_handler(struct cants_msg *msg, struct block_state *stat
 	return finished ? cants_client_status_success : cants_client_status_timeout;
 }
 
-static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, block_handler handler)
+static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, uint8_t type)
 {
 	struct cants_msg response;
 	struct block_state state;
@@ -327,21 +336,24 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, bl
 	memcpy(msg->data, req->u.block.addr, 8);
 	state.state = BLOCK_STATE_REQUEST;
 
-	if (!client_retry_request(msg, &response, client_filter_block, &state))
+	if (!client_retry_request(msg, &response, FILTER_TYPE_BLOCK, &state))
 		return cants_client_status_timeout;
 
 	/* bail out if nack was received */
 	if (response.command == (BLOCK_RA_NACK << BLOCK_RA_SHIFT))
 		return cants_client_status_nack;
 
-	status = handler(msg, &state);
+	if (type == BLOCK_TYPE_GET)
+		status = client_gb_handler(msg, &state);
+	else
+		status = client_sb_handler(msg, &state);
 
 	/* get/set block abort */
 	msg->command = BLOCK_RA_ABORT << BLOCK_RA_SHIFT;
 	msg->length = 0;
 	state.state = BLOCK_STATE_ABORT;
 
-	client_retry_request(msg, &response, client_filter_block, &state);
+	client_retry_request(msg, &response, FILTER_TYPE_BLOCK, &state);
 
 	return status;
 }
@@ -371,10 +383,10 @@ static TASK_FUNC void cants_client(void *arg)
 				status = client_telemetry(&request, &msg);
 				break;
 			case cants_type_set_block:
-				status = client_block(&request, &msg, client_sb_handler);
+				status = client_block(&request, &msg, BLOCK_TYPE_SET);
 				break;
 			case cants_type_get_block:
-				status = client_block(&request, &msg, client_gb_handler);
+				status = client_block(&request, &msg, BLOCK_TYPE_GET);
 				break;
 			}
 

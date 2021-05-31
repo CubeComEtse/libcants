@@ -38,107 +38,6 @@ static uint8_t response_queue_buffer[RESPONSE_QUEUE_LEN * sizeof(struct cants_ms
 static StaticTask_t cli_task_buffer;
 static StackType_t cli_task_stack[CLIENT_STACK_SIZE];
 
-static uint8_t client_wait_response(struct cants_msg *request,
-									struct cants_msg *response,
-									filter_responses_cb cb,
-									void *state)
-{
-	TickType_t wait_time = CLIENT_RESPONSE_TIMEOUT;
-	TimeOut_t timeout;
-
-	vTaskSetTimeOutState(&timeout);
-
-	while (xTaskCheckForTimeOut(&timeout, &wait_time) == pdFALSE)
-		if (xQueueReceive(response_queue, response, wait_time) == pdPASS)
-			if (response->destination == request->source &&
-				response->source == request->destination &&
-				response->type == request->type &&
-				cb(response, state)) {
-
-				return 1;
-			}
-
-	return 0;
-}
-
-static uint8_t client_retry_request(struct cants_msg *request,
-									struct cants_msg *response,
-									filter_responses_cb cb,
-									void *state)
-{
-	uint8_t tries;
-
-	for (tries = CLIENT_TRIES; tries; tries--) {
-		if (!cants_send_msg(request, 1))
-			continue;
-		if (client_wait_response(request, response, cb, state))
-			return 1;
-	}
-
-	return 0;
-}
-
-static uint8_t client_filter_tc(struct cants_msg *msg, void *state)
-{
-	uint8_t *channel = state;
-
-	return (msg->command & 0xff) == *channel &&
-		   msg->length == 0 &&
-		   ((msg->command & TCTM_RA_MASK) == TCTM_RA_ACK ||
-			(msg->command & TCTM_RA_MASK) == TCTM_RA_NACK);
-}
-
-static uint8_t client_telecommand(struct cants_request *req, struct cants_msg *msg)
-{
-	struct cants_msg response;
-
-	msg->command = req->u.tctm.channel | TCTM_RA_REQUEST;
-	msg->length = req->u.tctm.size;
-	memcpy(msg->data, req->u.tctm.data, 8);
-
-	if (!client_retry_request(msg, &response, client_filter_tc, &req->u.tctm.channel))
-		return cants_client_status_timeout;
-
-	req->u.tctm.size = 0;
-
-	return (response.command & TCTM_RA_MASK) == TCTM_RA_ACK ?
-		cants_client_status_success : cants_client_status_nack;
-}
-
-static uint8_t client_filter_tm(struct cants_msg *msg, void *state)
-{
-	uint8_t *channel = state;
-
-	if ((msg->command & 0xff) == *channel) {
-		if ((msg->command & TCTM_RA_MASK) == TCTM_RA_ACK && msg->length > 0)
-			return 1;
-		if ((msg->command & TCTM_RA_MASK) == TCTM_RA_NACK && msg->length == 0)
-			return 1;
-	}
-
-	return 0;
-}
-
-static uint8_t client_telemetry(struct cants_request *req, struct cants_msg *msg)
-{
-	struct cants_msg response;
-
-	msg->command = req->u.tctm.channel | TCTM_RA_REQUEST;
-	msg->length = 0;
-
-	if (!client_retry_request(msg, &response, client_filter_tm, &req->u.tctm.channel))
-		return cants_client_status_timeout;
-
-	if ((response.command & TCTM_RA_MASK) == TCTM_RA_ACK) {
-		req->u.tctm.size = response.length;
-		memcpy(req->u.tctm.data, response.data, 8);
-
-		return cants_client_status_success;
-	}
-
-	return cants_client_status_nack;
-}
-
 static uint8_t client_compare_addresses(uint8_t len1, uint8_t *addr1, uint8_t len2, uint8_t *addr2)
 {
 	if (len1 > 8 || len2 > 8)
@@ -190,6 +89,107 @@ static uint8_t client_filter_block(struct cants_msg *msg, void *data)
 	}
 
 	return 0;
+}
+
+static uint8_t client_filter_tc(struct cants_msg *msg, void *state)
+{
+	uint8_t *channel = state;
+
+	return (msg->command & 0xff) == *channel &&
+		   msg->length == 0 &&
+		   ((msg->command & TCTM_RA_MASK) == TCTM_RA_ACK ||
+			(msg->command & TCTM_RA_MASK) == TCTM_RA_NACK);
+}
+
+static uint8_t client_filter_tm(struct cants_msg *msg, void *state)
+{
+	uint8_t *channel = state;
+
+	if ((msg->command & 0xff) == *channel) {
+		if ((msg->command & TCTM_RA_MASK) == TCTM_RA_ACK && msg->length > 0)
+			return 1;
+		if ((msg->command & TCTM_RA_MASK) == TCTM_RA_NACK && msg->length == 0)
+			return 1;
+	}
+
+	return 0;
+}
+
+static uint8_t client_wait_response(struct cants_msg *request,
+									struct cants_msg *response,
+									filter_responses_cb cb,
+									void *state)
+{
+	TickType_t wait_time = CLIENT_RESPONSE_TIMEOUT;
+	TimeOut_t timeout;
+
+	vTaskSetTimeOutState(&timeout);
+
+	while (xTaskCheckForTimeOut(&timeout, &wait_time) == pdFALSE)
+		if (xQueueReceive(response_queue, response, wait_time) == pdPASS)
+			if (response->destination == request->source &&
+				response->source == request->destination &&
+				response->type == request->type &&
+				cb(response, state)) {
+
+				return 1;
+			}
+
+	return 0;
+}
+
+static uint8_t client_retry_request(struct cants_msg *request,
+									struct cants_msg *response,
+									filter_responses_cb cb,
+									void *state)
+{
+	uint8_t tries;
+
+	for (tries = CLIENT_TRIES; tries; tries--) {
+		if (!cants_send_msg(request, 1))
+			continue;
+		if (client_wait_response(request, response, cb, state))
+			return 1;
+	}
+
+	return 0;
+}
+
+static uint8_t client_telecommand(struct cants_request *req, struct cants_msg *msg)
+{
+	struct cants_msg response;
+
+	msg->command = req->u.tctm.channel | TCTM_RA_REQUEST;
+	msg->length = req->u.tctm.size;
+	memcpy(msg->data, req->u.tctm.data, 8);
+
+	if (!client_retry_request(msg, &response, client_filter_tc, &req->u.tctm.channel))
+		return cants_client_status_timeout;
+
+	req->u.tctm.size = 0;
+
+	return (response.command & TCTM_RA_MASK) == TCTM_RA_ACK ?
+		cants_client_status_success : cants_client_status_nack;
+}
+
+static uint8_t client_telemetry(struct cants_request *req, struct cants_msg *msg)
+{
+	struct cants_msg response;
+
+	msg->command = req->u.tctm.channel | TCTM_RA_REQUEST;
+	msg->length = 0;
+
+	if (!client_retry_request(msg, &response, client_filter_tm, &req->u.tctm.channel))
+		return cants_client_status_timeout;
+
+	if ((response.command & TCTM_RA_MASK) == TCTM_RA_ACK) {
+		req->u.tctm.size = response.length;
+		memcpy(req->u.tctm.data, response.data, 8);
+
+		return cants_client_status_success;
+	}
+
+	return cants_client_status_nack;
 }
 
 static uint8_t client_sb_handler(struct cants_msg *msg, struct block_state *state)

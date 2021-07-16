@@ -221,12 +221,10 @@ static TASK_FUNC void cants_setblock_task(void *arg)
 			session = block_get_sb_session(&msg);
 			nack = 1;
 
-			/*
-			 *  Session must always be found, unless it's a request frame,
-			 *  in which case it must not be found.
-			 */
+			/* Session must always be found, unless it's a request or abort */
 			if ((session && ra != BLOCK_RA_REQUEST) ||
-				(!session && ra == BLOCK_RA_REQUEST)) {
+				(!session && ra == BLOCK_RA_REQUEST) ||
+				(!session && ra == BLOCK_RA_ABORT)) {
 				switch (msg.command >> BLOCK_RA_SHIFT) {
 				/* process request message */
 				case BLOCK_RA_REQUEST:
@@ -253,7 +251,10 @@ static TASK_FUNC void cants_setblock_task(void *arg)
 				case BLOCK_RA_ABORT:
 					if (msg.length == 0) {
 						nack = 0;
-						session->state = sb_state_idle;
+						if (session) {
+							session->state = sb_state_idle;
+							session = NULL;
+						}
 						block_send_ack(&msg, 1, 1);
 					}
 					break;
@@ -313,7 +314,7 @@ static TASK_FUNC void cants_setblock_task(void *arg)
 			}
 			if (nack)
 				block_send_ack(&msg, 0, 1);
-			else
+			else if (session)
 				/* all valid packets reset timeout */
 				block_sb_reset_timeout(session);
 		} else if (tindex > -1) {
@@ -470,12 +471,10 @@ static TASK_FUNC void cants_getblock(void *arg)
 			session = block_get_gb_session(&msg);
 			nack = 1;
 
-			/*
-			 *  Session must always be found, unless it's a request frame,
-			 *  in which case it must not be found.
-			 */
+			/* Session must always be found, unless it's a request or abort */
 			if ((session && ra != BLOCK_RA_REQUEST) ||
-				(!session && ra == BLOCK_RA_REQUEST)) {
+				(!session && ra == BLOCK_RA_REQUEST) ||
+				(!session && ra == BLOCK_RA_ABORT)) {
 
 				switch (ra) {
 				/* process request */
@@ -503,7 +502,10 @@ static TASK_FUNC void cants_getblock(void *arg)
 				case BLOCK_RA_ABORT:
 					if (msg.length == 0) {
 						nack = 0;
-						session->state = gb_state_idle;
+						if (session) {
+							session->state = gb_state_idle;
+							session = NULL;
+						}
 						block_send_ack(&msg, 1, 1);
 					}
 					break;
@@ -524,7 +526,7 @@ static TASK_FUNC void cants_getblock(void *arg)
 			}
 			if (nack)
 				block_send_ack(&msg, 0, 1);
-			else
+			else if (session)
 				/* all valid packets reset timeout */
 				block_gb_reset_timeout(session);
 		} else if (tindex > -1) {

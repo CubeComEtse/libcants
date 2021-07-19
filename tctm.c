@@ -36,7 +36,7 @@ static GLOBAL_RO TaskHandle_t tm_handle;
 static GLOBAL uint8_t utm_ch;
 
 /** keep-alive related configuration */
-static GLOBAL struct cants_keepalive_cfg ka_config;
+static GLOBAL struct cants_cfg config;
 
 /** flag for forcing keepalive message */
 static GLOBAL uint8_t force_keepalive;
@@ -51,7 +51,7 @@ static void cants_send_keepalive(void)
 	int8_t ack = 0;
 	uint16_t cnt;
 
-	if (ka_config.utm_ch_max < ka_config.utm_ch_min)
+	if (config.utm_ch_max < config.utm_ch_min)
 		return;
 
 	/* destination address is predefined */
@@ -59,15 +59,15 @@ static void cants_send_keepalive(void)
 	msg.source = CANTS_NODE_ID;
 	msg.type = cants_type_unsolicited_tm;
 
-	cnt = ka_config.utm_ch_max - ka_config.utm_ch_min + 1;
+	cnt = config.utm_ch_max - config.utm_ch_min + 1;
 
 	/* read next telemetry channel to send, skip unavailable/invalid */
 	while (ack <= 0 && cnt--) {
 		ack = cants_telemetry_handler(msg.destination, msg.source,
 									  utm_ch, &msg.length, msg.data);
 		msg.command = utm_ch;
-		if (++utm_ch > ka_config.utm_ch_max)
-			utm_ch = ka_config.utm_ch_min;
+		if (++utm_ch > config.utm_ch_max)
+			utm_ch = config.utm_ch_min;
 	}
 
 	if (ack > 0)
@@ -81,21 +81,21 @@ static void cants_send_keepalive(void)
  */
 static TASK_FUNC void cants_tm(void *arg)
 {
-	TickType_t wait_time = portMAX_DELAY;
-	TimeOut_t timeout;
+	TickType_t ka_wait_time = portMAX_DELAY;
+	TimeOut_t ka_timeout;
 	struct cants_msg msg;
 	uint8_t channel;
 	int8_t ack;
 
 	(void)arg;
 
-	if (ka_config.period) {
-		wait_time = 0;
-		vTaskSetTimeOutState(&timeout);
+	if (config.ka_period) {
+		ka_wait_time = 0;
+		vTaskSetTimeOutState(&ka_timeout);
 	}
 
 	while (1) {
-		if (xQueueReceive(tm_queue, &msg, wait_time)) {
+		if (xQueueReceive(tm_queue, &msg, ka_wait_time)) {
 			/* Ignore non-telemetry requests or those with data */
 			if (msg.type == cants_type_telemetry && msg.length == 0) {
 				channel = msg.command & 0xff;
@@ -113,13 +113,13 @@ static TASK_FUNC void cants_tm(void *arg)
 		}
 
 		/* send keep-alive packet only if period time expired */
-		if (ka_config.period && (xTaskCheckForTimeOut(&timeout, &wait_time) != pdFALSE || force_keepalive)) {
+		if (config.ka_period && (xTaskCheckForTimeOut(&ka_timeout, &ka_wait_time) != pdFALSE || force_keepalive)) {
 			force_keepalive = 0;
 			cants_send_keepalive();
 
 			/* reset timeout */
-			wait_time = ka_config.period;
-			vTaskSetTimeOutState(&timeout);
+			vTaskSetTimeOutState(&ka_timeout);
+			ka_wait_time = config.ka_period;
 		}
 	}
 }
@@ -195,11 +195,11 @@ static void tctm_create_tm_task(void)
 	xTaskCreateRestrictedStatic(&tm_task, &tm_handle);
 }
 
-void tctm_init(const struct cants_keepalive_cfg *cfg)
+void tctm_init(const struct cants_cfg *cfg)
 {
 
-	ka_config = *cfg;
-	utm_ch = ka_config.utm_ch_min;
+	config = *cfg;
+	utm_ch = config.utm_ch_min;
 	force_keepalive = 0;
 
 	tctm_create_tc_task();
@@ -243,7 +243,7 @@ void tctm_send_ack(struct cants_msg *msg, uint8_t ack)
 
 void cants_force_keepalive(void)
 {
-	if (ka_config.period) {
+	if (config.ka_period) {
 		force_keepalive = 1;
 		xTaskAbortDelay(tm_handle);
 	}

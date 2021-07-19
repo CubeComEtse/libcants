@@ -66,10 +66,10 @@ struct cants_msg {
  * @struct cants_keepalive_cfg
  * @brief CAN-TS keep-alive transmission configuration
  */
-struct cants_keepalive_cfg {
+struct cants_cfg {
 	uint8_t utm_ch_min; /**< minimum telemetry channel */
 	uint8_t utm_ch_max; /**< maximum telemetry channel */
-	uint16_t period; /**< transmission period */
+	uint16_t ka_period; /**< transmission period */
 };
 /**
  *@}
@@ -102,7 +102,7 @@ struct cants_request {
  * @param [in] cfg keek-alive transmission configuration
  * @retval None
  */
-void cants_init(const struct cants_keepalive_cfg *cfg);
+void cants_init(const struct cants_cfg *cfg);
 
 /**
  * @brief Put CAN-TS message in processing queue from ISR

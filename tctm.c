@@ -14,6 +14,8 @@
 #include "task.h"
 #include "tctm.h"
 
+#define _min(a, b) ((a) < (b) ? (a) : (b))
+
 /* TC & TM task related buffers */
 static GLOBAL_RO QueueHandle_t tc_queue = NULL;
 static StaticQueue_t tc_queue_struct;
@@ -40,6 +42,12 @@ static GLOBAL struct cants_cfg config;
 
 /** flag for forcing keepalive message */
 static GLOBAL uint8_t force_keepalive;
+
+/** counter of utm rate limiting */
+static GLOBAL uint32_t utm_counter;
+
+/** tells if utm rate limiting is enabled or not */
+static GLOBAL_RO uint8_t utm_rate_limit;
 
 /**
  * @brief Send keep-alive message
@@ -82,7 +90,8 @@ static void cants_send_keepalive(void)
 static TASK_FUNC void cants_tm(void *arg)
 {
 	TickType_t ka_wait_time = portMAX_DELAY;
-	TimeOut_t ka_timeout;
+	TickType_t utm_wait_time = portMAX_DELAY;
+	TimeOut_t ka_timeout, utm_timeout;
 	struct cants_msg msg;
 	uint8_t channel;
 	int8_t ack;
@@ -94,8 +103,13 @@ static TASK_FUNC void cants_tm(void *arg)
 		vTaskSetTimeOutState(&ka_timeout);
 	}
 
+	if (config.utm_period) {
+		utm_wait_time = 0;
+		vTaskSetTimeOutState(&utm_timeout);
+	}
+
 	while (1) {
-		if (xQueueReceive(tm_queue, &msg, ka_wait_time)) {
+		if (xQueueReceive(tm_queue, &msg, _min(ka_wait_time, utm_wait_time))) {
 			/* Ignore non-telemetry requests or those with data */
 			if (msg.type == cants_type_telemetry && msg.length == 0) {
 				channel = msg.command & 0xff;
@@ -120,6 +134,16 @@ static TASK_FUNC void cants_tm(void *arg)
 			/* reset timeout */
 			vTaskSetTimeOutState(&ka_timeout);
 			ka_wait_time = config.ka_period;
+		}
+
+		if (utm_rate_limit && (xTaskCheckForTimeOut(&utm_timeout, &utm_wait_time) != pdFALSE)) {
+			/* reset timeout */
+			vTaskSetTimeOutState(&utm_timeout);
+			utm_wait_time = config.utm_period;
+
+			taskENTER_CRITICAL();
+			utm_counter = 0;
+			taskEXIT_CRITICAL();
 		}
 	}
 }
@@ -201,6 +225,8 @@ void tctm_init(const struct cants_cfg *cfg)
 	config = *cfg;
 	utm_ch = config.utm_ch_min;
 	force_keepalive = 0;
+	utm_counter = 0;
+	utm_rate_limit = config.utm_counter && config.utm_period;
 
 	tctm_create_tc_task();
 	tctm_create_tm_task();
@@ -257,6 +283,20 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 
 	if (size > 8)
 		return 0;
+
+	if (utm_rate_limit) {
+		uint8_t ok = 0;
+
+		taskENTER_CRITICAL();
+		if (utm_counter < config.utm_counter) {
+			ok = 1;
+			utm_counter++;
+		}
+		taskEXIT_CRITICAL();
+
+		if (!ok)
+			return 0;
+	}
 
 	msg.command = channel;
 	msg.destination = node;

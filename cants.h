@@ -70,6 +70,8 @@ struct cants_cfg {
 	uint8_t utm_ch_min; /**< minimum telemetry channel */
 	uint8_t utm_ch_max; /**< maximum telemetry channel */
 	uint16_t ka_period; /**< transmission period */
+	uint32_t utm_period; /**< period in ms for UTM rate limiting */
+	uint32_t utm_counter; /**< maximum allowed number of UTM messages inside UTM period */
 };
 /**
  *@}

@@ -148,10 +148,12 @@ void cants_force_keepalive(void);
  * @param [in] channel UTM channel number
  * @param [in] data UTM data
  * @param [in] size Size of UTM data, max. 8 bytes
+ * @param [in] isr Tells if function is called from ISR (non-null) or not (0)
  * @retval non-zero if UTM message was queued for sending successfully, 0 otherwise
  */
 uint8_t cants_send_utm(uint8_t node, uint8_t channel,
-					   uint8_t *data, uint8_t size);
+					   uint8_t *data, uint8_t size,
+					   uint8_t isr);
 
 /**
  * @brief Execute client communication with remote node

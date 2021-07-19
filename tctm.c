@@ -250,7 +250,8 @@ void cants_force_keepalive(void)
 }
 
 uint8_t cants_send_utm(uint8_t node, uint8_t channel,
-					   uint8_t *data, uint8_t size)
+					   uint8_t *data, uint8_t size,
+					   uint8_t isr)
 {
 	struct cants_msg msg;
 
@@ -265,7 +266,7 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 
 	memcpy(msg.data, data, size);
 
-	return cants_send_msg(&msg, 1);
+	return cants_send_msg(&msg, !isr);
 }
 
 /**

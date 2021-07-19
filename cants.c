@@ -114,7 +114,7 @@ static void cants_create_dispatch_task(void)
 	xTaskCreateRestrictedStatic(&task, NULL);
 }
 
-void cants_init(const struct cants_keepalive_cfg *cfg)
+void cants_init(const struct cants_cfg *cfg)
 {
 	/* initialize TC, TM, block transfer and client part of the stack */
 	block_init();

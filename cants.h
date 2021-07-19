@@ -66,10 +66,12 @@ struct cants_msg {
  * @struct cants_keepalive_cfg
  * @brief CAN-TS keep-alive transmission configuration
  */
-struct cants_keepalive_cfg {
+struct cants_cfg {
 	uint8_t utm_ch_min; /**< minimum telemetry channel */
 	uint8_t utm_ch_max; /**< maximum telemetry channel */
-	uint16_t period; /**< transmission period */
+	uint16_t ka_period; /**< transmission period */
+	uint32_t utm_period; /**< period in ms for UTM rate limiting */
+	uint32_t utm_counter; /**< maximum allowed number of UTM messages inside UTM period */
 };
 /**
  *@}
@@ -102,7 +104,7 @@ struct cants_request {
  * @param [in] cfg keek-alive transmission configuration
  * @retval None
  */
-void cants_init(const struct cants_keepalive_cfg *cfg);
+void cants_init(const struct cants_cfg *cfg);
 
 /**
  * @brief Put CAN-TS message in processing queue from ISR
@@ -148,10 +150,12 @@ void cants_force_keepalive(void);
  * @param [in] channel UTM channel number
  * @param [in] data UTM data
  * @param [in] size Size of UTM data, max. 8 bytes
+ * @param [in] isr Tells if function is called from ISR (non-null) or not (0)
  * @retval non-zero if UTM message was queued for sending successfully, 0 otherwise
  */
 uint8_t cants_send_utm(uint8_t node, uint8_t channel,
-					   uint8_t *data, uint8_t size);
+					   uint8_t *data, uint8_t size,
+					   uint8_t isr);
 
 /**
  * @brief Execute client communication with remote node

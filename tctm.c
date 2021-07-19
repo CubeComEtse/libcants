@@ -14,6 +14,8 @@
 #include "task.h"
 #include "tctm.h"
 
+#define _min(a, b) ((a) < (b) ? (a) : (b))
+
 /* TC & TM task related buffers */
 static GLOBAL_RO QueueHandle_t tc_queue = NULL;
 static StaticQueue_t tc_queue_struct;
@@ -36,10 +38,16 @@ static GLOBAL_RO TaskHandle_t tm_handle;
 static GLOBAL uint8_t utm_ch;
 
 /** keep-alive related configuration */
-static GLOBAL struct cants_keepalive_cfg ka_config;
+static GLOBAL struct cants_cfg config;
 
 /** flag for forcing keepalive message */
 static GLOBAL uint8_t force_keepalive;
+
+/** counter of utm rate limiting */
+static GLOBAL uint32_t utm_counter;
+
+/** tells if utm rate limiting is enabled or not */
+static GLOBAL_RO uint8_t utm_rate_limit;
 
 /**
  * @brief Send keep-alive message
@@ -51,7 +59,7 @@ static void cants_send_keepalive(void)
 	int8_t ack = 0;
 	uint16_t cnt;
 
-	if (ka_config.utm_ch_max < ka_config.utm_ch_min)
+	if (config.utm_ch_max < config.utm_ch_min)
 		return;
 
 	/* destination address is predefined */
@@ -59,15 +67,15 @@ static void cants_send_keepalive(void)
 	msg.source = CANTS_NODE_ID;
 	msg.type = cants_type_unsolicited_tm;
 
-	cnt = ka_config.utm_ch_max - ka_config.utm_ch_min + 1;
+	cnt = config.utm_ch_max - config.utm_ch_min + 1;
 
 	/* read next telemetry channel to send, skip unavailable/invalid */
 	while (ack <= 0 && cnt--) {
 		ack = cants_telemetry_handler(msg.destination, msg.source,
 									  utm_ch, &msg.length, msg.data);
 		msg.command = utm_ch;
-		if (++utm_ch > ka_config.utm_ch_max)
-			utm_ch = ka_config.utm_ch_min;
+		if (++utm_ch > config.utm_ch_max)
+			utm_ch = config.utm_ch_min;
 	}
 
 	if (ack > 0)
@@ -81,21 +89,27 @@ static void cants_send_keepalive(void)
  */
 static TASK_FUNC void cants_tm(void *arg)
 {
-	TickType_t wait_time = portMAX_DELAY;
-	TimeOut_t timeout;
+	TickType_t ka_wait_time = portMAX_DELAY;
+	TickType_t utm_wait_time = portMAX_DELAY;
+	TimeOut_t ka_timeout, utm_timeout;
 	struct cants_msg msg;
 	uint8_t channel;
 	int8_t ack;
 
 	(void)arg;
 
-	if (ka_config.period) {
-		wait_time = 0;
-		vTaskSetTimeOutState(&timeout);
+	if (config.ka_period) {
+		ka_wait_time = 0;
+		vTaskSetTimeOutState(&ka_timeout);
+	}
+
+	if (config.utm_period) {
+		utm_wait_time = 0;
+		vTaskSetTimeOutState(&utm_timeout);
 	}
 
 	while (1) {
-		if (xQueueReceive(tm_queue, &msg, wait_time)) {
+		if (xQueueReceive(tm_queue, &msg, _min(ka_wait_time, utm_wait_time))) {
 			/* Ignore non-telemetry requests or those with data */
 			if (msg.type == cants_type_telemetry && msg.length == 0) {
 				channel = msg.command & 0xff;
@@ -113,13 +127,23 @@ static TASK_FUNC void cants_tm(void *arg)
 		}
 
 		/* send keep-alive packet only if period time expired */
-		if (ka_config.period && (xTaskCheckForTimeOut(&timeout, &wait_time) != pdFALSE || force_keepalive)) {
+		if (config.ka_period && (xTaskCheckForTimeOut(&ka_timeout, &ka_wait_time) != pdFALSE || force_keepalive)) {
 			force_keepalive = 0;
 			cants_send_keepalive();
 
 			/* reset timeout */
-			wait_time = ka_config.period;
-			vTaskSetTimeOutState(&timeout);
+			vTaskSetTimeOutState(&ka_timeout);
+			ka_wait_time = config.ka_period;
+		}
+
+		if (utm_rate_limit && (xTaskCheckForTimeOut(&utm_timeout, &utm_wait_time) != pdFALSE)) {
+			/* reset timeout */
+			vTaskSetTimeOutState(&utm_timeout);
+			utm_wait_time = config.utm_period;
+
+			taskENTER_CRITICAL();
+			utm_counter = 0;
+			taskEXIT_CRITICAL();
 		}
 	}
 }
@@ -195,12 +219,14 @@ static void tctm_create_tm_task(void)
 	xTaskCreateRestrictedStatic(&tm_task, &tm_handle);
 }
 
-void tctm_init(const struct cants_keepalive_cfg *cfg)
+void tctm_init(const struct cants_cfg *cfg)
 {
 
-	ka_config = *cfg;
-	utm_ch = ka_config.utm_ch_min;
+	config = *cfg;
+	utm_ch = config.utm_ch_min;
 	force_keepalive = 0;
+	utm_counter = 0;
+	utm_rate_limit = config.utm_counter && config.utm_period;
 
 	tctm_create_tc_task();
 	tctm_create_tm_task();
@@ -243,19 +269,34 @@ void tctm_send_ack(struct cants_msg *msg, uint8_t ack)
 
 void cants_force_keepalive(void)
 {
-	if (ka_config.period) {
+	if (config.ka_period) {
 		force_keepalive = 1;
 		xTaskAbortDelay(tm_handle);
 	}
 }
 
 uint8_t cants_send_utm(uint8_t node, uint8_t channel,
-					   uint8_t *data, uint8_t size)
+					   uint8_t *data, uint8_t size,
+					   uint8_t isr)
 {
 	struct cants_msg msg;
 
 	if (size > 8)
 		return 0;
+
+	if (utm_rate_limit) {
+		uint8_t ok = 0;
+
+		taskENTER_CRITICAL();
+		if (utm_counter < config.utm_counter) {
+			ok = 1;
+			utm_counter++;
+		}
+		taskEXIT_CRITICAL();
+
+		if (!ok)
+			return 0;
+	}
 
 	msg.command = channel;
 	msg.destination = node;
@@ -265,7 +306,7 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 
 	memcpy(msg.data, data, size);
 
-	return cants_send_msg(&msg, 1);
+	return cants_send_msg(&msg, !isr);
 }
 
 /**

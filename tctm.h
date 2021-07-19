@@ -30,7 +30,7 @@
  * @param [in] cfg Keep-alive configuration
  * @retval None
  */
-void tctm_init(const struct cants_keepalive_cfg *cfg);
+void tctm_init(const struct cants_cfg *cfg);
 
 /**
  * @brief Process TC/TM message

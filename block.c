@@ -81,6 +81,7 @@ struct gb_session {
 	uint8_t state; /**< current state of this session, one of ::gb_state */
 	uint8_t max_seq; /**< Maximum sequence number in this session */
 	uint8_t cur_seq; /**< Sequence number of next block sent */
+	ADDRESS_TYPE address; /**< block address */
 };
 /**
  *@}
@@ -208,6 +209,7 @@ static TASK_FUNC void cants_setblock_task(void *arg)
 	TickType_t timeout = portMAX_DELAY;
 	struct sb_session *session;
 	uint8_t seq, i, nack, ra;
+	ADDRESS_TYPE address;
 	struct cants_msg msg;
 	int8_t tindex = -1;
 
@@ -221,16 +223,11 @@ static TASK_FUNC void cants_setblock_task(void *arg)
 			session = block_get_sb_session(&msg);
 			nack = 1;
 
-			/*
-			 *  Session must always be found, unless it's a request frame,
-			 *  in which case it must not be found.
-			 */
-			if ((session && ra != BLOCK_RA_REQUEST) ||
-				(!session && ra == BLOCK_RA_REQUEST)) {
-				switch (msg.command >> BLOCK_RA_SHIFT) {
-				/* process request message */
-				case BLOCK_RA_REQUEST:
-					seq = msg.command & 0x3f;
+			switch (ra) {
+			/* process request message */
+			case BLOCK_RA_REQUEST:
+				seq = msg.command & 0x3f;
+				if (!session) {
 					session = block_new_sb_session();
 					/* validate session request */
 					nack = !session ||
@@ -248,72 +245,81 @@ static TASK_FUNC void cants_setblock_task(void *arg)
 						session->state = sb_state_receiving;
 						block_send_ack(&msg, 1, 1);
 					}
-					break;
-				/* process abort message */
-				case BLOCK_RA_ABORT:
-					if (msg.length == 0) {
-						nack = 0;
-						session->state = sb_state_idle;
+				} else {
+					nack = !block_copy_address(&msg, &address) ||
+							session->address != address ||
+							session->max_seq != seq;
+					if (!nack)
 						block_send_ack(&msg, 1, 1);
+				}
+				break;
+			/* process abort message */
+			case BLOCK_RA_ABORT:
+				if (msg.length == 0) {
+					nack = 0;
+					if (session) {
+						session->state = sb_state_idle;
+						session = NULL;
 					}
-					break;
-				/* process status message */
-				case BLOCK_RA_SB_STATUS:
-					if (msg.length == 0) {
+					block_send_ack(&msg, 1, 1);
+				}
+				break;
+			/* process status message */
+			case BLOCK_RA_SB_STATUS:
+				if (session && msg.length == 0) {
+					nack = 0;
+					msg.destination = msg.source;
+					msg.source = session->destination;
+					msg.command = BLOCK_RA_SB_REPORT << BLOCK_RA_SHIFT;
+					if (session->state >= sb_state_writing &&
+						session->finished && session->success)
+						msg.command |= 1U << BLOCK_RA_SB_DONE;
+					msg.length = (session->max_seq + 1 + 7) / 8;
+					memcpy(msg.data, session->bitmap, msg.length);
+					cants_send_msg(&msg, 1);
+				}
+				break;
+			/* process transfer message */
+			case BLOCK_RA_SB_TRANSFER:
+				if (session && session->state == sb_state_receiving) {
+					seq = msg.command & 0x3f;
+
+					/* validate sequence number and message length */
+					if ((seq < session->max_seq && msg.length == 8) ||
+						(seq == session->max_seq && msg.length > 0)) {
 						nack = 0;
-						msg.destination = msg.source;
-						msg.source = session->destination;
-						msg.command = BLOCK_RA_SB_REPORT << BLOCK_RA_SHIFT;
-						if (session->state >= sb_state_writing &&
-						    session->finished && session->success)
-							msg.command |= 1U << BLOCK_RA_SB_DONE;
-						msg.length = (session->max_seq + 1 + 7) / 8;
-						memcpy(msg.data, session->bitmap, msg.length);
-						cants_send_msg(&msg, 1);
-					}
-					break;
-				/* process transfer message */
-				case BLOCK_RA_SB_TRANSFER:
-					if (session->state == sb_state_receiving) {
-						seq = msg.command & 0x3f;
 
-						/* validate sequence number and message length */
-						if ((seq < session->max_seq && msg.length == 8) ||
-							(seq == session->max_seq && msg.length > 0)) {
-							nack = 0;
+						/* last block may be of different length */
+						if (seq == session->max_seq)
+							session->last_blk_size = msg.length;
 
-							/* last block may be of different length */
-							if (seq == session->max_seq)
-								session->last_blk_size = msg.length;
+						/* mark block as received and copy it's data */
+						bitmap_set_bit(session->bitmap, seq);
+						memcpy(&session->buffer[(uint16_t)seq * 8], msg.data, msg.length);
 
-							/* mark block as received and copy it's data */
-							bitmap_set_bit(session->bitmap, seq);
-							memcpy(&session->buffer[(uint16_t)seq * 8], msg.data, msg.length);
+						/* if all data transfer has been received, start processing the data */
+						if (bitmap_check_full(session->bitmap, session->max_seq + 1)) {
+							uint16_t size = session->max_seq * 8 + session->last_blk_size;
 
-							/* if all data transfer has been received, start processing the data */
-							if (bitmap_check_full(session->bitmap, session->max_seq + 1)) {
-								uint16_t size = session->max_seq * 8 + session->last_blk_size;
+							session->success = session->cookie;
+							session->finished = 0;
+							session->state = sb_state_writing;
 
-								session->success = session->cookie;
-								session->finished = 0;
-								session->state = sb_state_writing;
-
-								cants_write_block_handler(msg.source, msg.destination,
-										session->address, session->buffer,
-										size, &session->success,
-										&session->finished, session->cookie);
-							}
+							cants_write_block_handler(msg.source, msg.destination,
+									session->address, session->buffer,
+									size, &session->success,
+									&session->finished, session->cookie);
 						}
 					}
-					break;
-				default:
-					/* nothing to do */
-					break;
 				}
+				break;
+			default:
+				/* nothing to do */
+				break;
 			}
 			if (nack)
 				block_send_ack(&msg, 0, 1);
-			else
+			else if (session)
 				/* all valid packets reset timeout */
 				block_sb_reset_timeout(session);
 		} else if (tindex > -1) {
@@ -470,25 +476,18 @@ static TASK_FUNC void cants_getblock(void *arg)
 			session = block_get_gb_session(&msg);
 			nack = 1;
 
-			/*
-			 *  Session must always be found, unless it's a request frame,
-			 *  in which case it must not be found.
-			 */
-			if ((session && ra != BLOCK_RA_REQUEST) ||
-				(!session && ra == BLOCK_RA_REQUEST)) {
-
-				switch (ra) {
-				/* process request */
-				case BLOCK_RA_REQUEST:
-					seq = msg.command & 0x3f;
+			switch (ra) {
+			/* process request */
+			case BLOCK_RA_REQUEST:
+				seq = msg.command & 0x3f;
+				if (!session) {
 					session = block_new_gb_session();
 					/* validate session request */
 					nack = !session ||
-							!block_copy_address(&msg, &address) ||
-							/* TODO: make async */
+							!block_copy_address(&msg, &session->address) ||
 							!cants_read_block_handler(
 									msg.source, msg.destination,
-									address, session->buffer,
+									session->address, session->buffer,
 									(uint16_t)(seq + 1) * 8);
 					if (!nack) {
 						/* initialize session state */
@@ -498,33 +497,43 @@ static TASK_FUNC void cants_getblock(void *arg)
 						session->state = gb_state_wait_on_start;
 						block_send_ack(&msg, 1, 1);
 					}
-					break;
-				/* process abort message */
-				case BLOCK_RA_ABORT:
-					if (msg.length == 0) {
-						nack = 0;
-						session->state = gb_state_idle;
+				} else {
+					nack = !block_copy_address(&msg, &address) ||
+							session->address != address ||
+							session->max_seq != seq;
+					if (!nack)
 						block_send_ack(&msg, 1, 1);
-					}
-					break;
-				/* process start message */
-				case BLOCK_RA_GB_START:
-					if (bitmap_validate(msg.data, msg.length, session->max_seq + 1)) {
-						nack = 0;
-						memcpy(&session->bitmap, msg.data, msg.length);
-						session->cur_seq = 0;
-						session->state = gb_state_transmitting;
-						block_gb_burst(session);
-					}
-					break;
-				default:
-					/* nothing to do */
-					break;
 				}
+				break;
+			/* process abort message */
+			case BLOCK_RA_ABORT:
+				if (msg.length == 0) {
+					nack = 0;
+					if (session) {
+						session->state = gb_state_idle;
+						session = NULL;
+					}
+					block_send_ack(&msg, 1, 1);
+				}
+				break;
+			/* process start message */
+			case BLOCK_RA_GB_START:
+				if (session && bitmap_validate(msg.data, msg.length,
+											   session->max_seq + 1)) {
+					nack = 0;
+					memcpy(&session->bitmap, msg.data, msg.length);
+					session->cur_seq = 0;
+					session->state = gb_state_transmitting;
+					block_gb_burst(session);
+				}
+				break;
+			default:
+				/* nothing to do */
+				break;
 			}
 			if (nack)
 				block_send_ack(&msg, 0, 1);
-			else
+			else if (session)
 				/* all valid packets reset timeout */
 				block_gb_reset_timeout(session);
 		} else if (tindex > -1) {

@@ -103,8 +103,8 @@ static TASK_FUNC void cants_tm(void *arg)
 		vTaskSetTimeOutState(&ka_timeout);
 	}
 
-	if (config.utm_period) {
-		utm_wait_time = 0;
+	if (utm_rate_limit) {
+		utm_wait_time = config.utm_period;
 		vTaskSetTimeOutState(&utm_timeout);
 	}
 

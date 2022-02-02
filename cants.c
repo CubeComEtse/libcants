@@ -118,7 +118,9 @@ void cants_init(const struct cants_cfg *cfg)
 {
 	/* initialize TC, TM, block transfer and client part of the stack */
 	block_init();
+#if CLIENT_ENABLED
 	client_init();
+#endif
 	tctm_init(cfg);
 
 	cants_create_dispatch_task();

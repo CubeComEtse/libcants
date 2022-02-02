@@ -39,6 +39,7 @@
 #define GB_BURST_INTERVAL 15 /**< how often to send burst of GB data transfer frames */
 #define ADDRESS_TYPE uint32_t /**< GB/SB address type */
 
+#define CLIENT_ENABLED 0
 #define CLIENT_TRIES 3
 #define CLIENT_RESPONSE_TIMEOUT 1000
 #define CLIENT_SB_REPORT_DELAY 10

@@ -157,6 +157,7 @@ uint8_t cants_send_utm(uint8_t node, uint8_t channel,
 					   uint8_t *data, uint8_t size,
 					   uint8_t isr);
 
+#if CLIENT_ENABLED
 /**
  * @brief Execute client communication with remote node
  * @param [in] request Request to process
@@ -180,6 +181,7 @@ uint8_t cants_client_request_from_isr(struct cants_request *request);
  * @retval None
  */
 void cants_client_priority_request(struct cants_request *request);
+#endif
 
 /* these functions must be provided by FW */
 

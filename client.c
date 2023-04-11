@@ -380,6 +380,8 @@ static TASK_FUNC void cants_client(void *arg)
 			msg.destination = request.destination;
 			msg.type = request.type;
 
+			xQueueReset(response_queue);
+
 			switch (request.type) {
 			case cants_type_telecommand:
 				status = client_telecommand(&request, &msg);

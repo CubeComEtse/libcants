@@ -131,17 +131,22 @@ static uint8_t client_wait_response(struct cants_msg *request,
 			if (response->destination == request->source &&
 				response->source == request->destination &&
 				response->type == request->type) {
+				uint8_t ret = 0;
 
 				switch (filter_type) {
 				case FILTER_TYPE_BLOCK:
-					return client_filter_block(response, state);
+					ret = client_filter_block(response, state);
+					break;
 				case FILTER_TYPE_TC:
-					return client_filter_tc(response, state);
+					ret = client_filter_tc(response, state);
+					break;
 				case FILTER_TYPE_TM:
-					return client_filter_tm(response, state);
-				default:
-					return 0;
+					ret = client_filter_tm(response, state);
+					break;
 				}
+
+				if (ret)
+					return 1;
 			}
 
 	return 0;

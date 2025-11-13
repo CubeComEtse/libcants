@@ -38,7 +38,7 @@ enum cants_type {
 enum cants_client_status {
 	cants_client_status_success = 0, /**< transfer finished successfully */
 	cants_client_status_invalid, /**< invalid transfer parameters */
-	cants_client_status_timeout, /**< transfer timeouted */
+	cants_client_status_timeout, /**< transfer timed out */
 	cants_client_status_nack, /**< remote node rejected transfer */
 	cants_client_status_queue_full, /**< not enough space in queue */
 };
@@ -101,7 +101,7 @@ struct cants_request {
 
 /**
  * @brief Initialize CAN-TS stack
- * @param [in] cfg keek-alive transmission configuration
+ * @param [in] cfg keep-alive transmission configuration
  * @retval None
  */
 void cants_init(const struct cants_cfg *cfg);
@@ -132,7 +132,7 @@ uint8_t cants_dispatch(struct cants_msg *msg, uint8_t wait_time);
 void cants_parse_id(struct cants_msg *out, uint32_t id);
 
 /**
- * @brief Converts CAN-TS message fileds to CAN ID
+ * @brief Converts CAN-TS message fields to CAN ID
  * @param [in] in CAN-TS message
  * @retval constructed CAN ID
  */
@@ -186,7 +186,7 @@ void cants_client_priority_request(struct cants_request *request);
 /* these functions must be provided by FW */
 
 /**
- * @brief Filter incoming CAN-TS messages
+ * @brief Filter incoming CAN-TS messages. End system specific implementation must be provided.
  * @param [in] msg CAN-TS message to receive
  * @retval non-zero if message is should be processed further, 0 otherwise
  */
@@ -259,8 +259,7 @@ uint8_t cants_validate_write_address(uint8_t src, uint8_t dst, ADDRESS_TYPE addr
  * @param [in] cookie \p success and \p finished should be set only if \p success contain same value as \p cookie.
  * @retval non-zero value if data processing has started successfully, 0 otherwise
  */
-uint8_t cants_write_block_handler(uint8_t src, uint8_t dst, ADDRESS_TYPE address, uint8_t *buffer,
-				  uint16_t size, uint8_t *success, uint8_t *finished, uint8_t cookie);
+uint8_t cants_write_block_handler(uint8_t src, uint8_t dst, ADDRESS_TYPE address, uint8_t *buffer, uint16_t size, uint8_t *success, uint8_t *finished, uint8_t cookie);
 
 /**
  * @brief Read Block handler. End system specific implementation must be provided.

@@ -71,7 +71,7 @@ static void cants_send_keepalive(void)
 
     /* read next telemetry channel to send, skip unavailable/invalid */
     while (ack <= 0 && cnt--) {
-        ack = cants_telemetry_handler(msg.source, msg.destination, utm_ch, &msg.length, msg.data); // TODO: Verify that source, destination swap is valid
+        ack = cants_telemetry_handler(msg.destination, msg.source, utm_ch, &msg.length, msg.data);
         msg.command = utm_ch;
         if (++utm_ch > config.utm_ch_max)
         utm_ch = config.utm_ch_min;

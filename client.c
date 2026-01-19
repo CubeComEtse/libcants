@@ -365,7 +365,7 @@ static uint8_t client_block(struct cants_request *req, struct cants_msg *msg, ui
     return status;
 }
 
-static TASK_FUNC void cants_client(void *arg)
+static TASK_FUNC void cants_client_task(void *arg)
 {
     struct cants_request request;
     struct cants_msg msg;
@@ -485,7 +485,7 @@ void client_init(void)
 
     #if portUSING_MPU_WRAPPERS
     TaskParameters_t task = {
-        cants_client,
+        cants_client_task,
         "CANTSCLI",
         ARRAY_SIZE(cli_task_stack),
         NULL,
@@ -496,6 +496,6 @@ void client_init(void)
     };
     xTaskCreateRestrictedStatic(&task, &cants_client_task_handle);
     #else
-    cants_client_task_handle = xTaskCreateStatic(cants_client, "CANTSCLI", ARRAY_SIZE(cli_task_stack), NULL, CLIENT_PRIORITY, cli_task_stack, &cli_task_buffer);
+    cants_client_task_handle = xTaskCreateStatic(cants_client_task, "CANTSCLI", ARRAY_SIZE(cli_task_stack), NULL, CLIENT_PRIORITY, cli_task_stack, &cli_task_buffer);
     #endif
 }

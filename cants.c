@@ -19,6 +19,8 @@
 #include "client.h"
 #include "tctm.h"
 
+TaskHandle_t cants_dispatcher_task_handle;
+
 /* dispatcher queue related variables */
 static GLOBAL_RO QueueHandle_t dispatcher_queue = NULL;
 static StaticQueue_t dispatcher_queue_struct;
@@ -112,9 +114,9 @@ static void cants_create_dispatch_task(void)
         DEFAULT_MPU_REGIONS,
         &dispatcher_task_buffer
     };
-    xTaskCreateRestrictedStatic(&task, NULL);
+    xTaskCreateRestrictedStatic(&task, &cants_dispatcher_task_handle);
     #else
-    xTaskCreateStatic(cants_dispatcher, "CANTSDISP", ARRAY_SIZE(dispatcher_task_stack), NULL, DISPATCHER_PRIORITY, dispatcher_task_stack, &dispatcher_task_buffer);
+    cants_dispatcher_task_handle = xTaskCreateStatic(cants_dispatcher, "CANTSDISP", ARRAY_SIZE(dispatcher_task_stack), NULL, DISPATCHER_PRIORITY, dispatcher_task_stack, &dispatcher_task_buffer);
     #endif
 }
 

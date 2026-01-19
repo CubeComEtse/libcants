@@ -28,6 +28,8 @@ struct block_state {
     struct cants_request *req;
 };
 
+TaskHandle_t cants_client_task_handle;
+
 static GLOBAL_RO QueueHandle_t request_queue = NULL;
 static StaticQueue_t request_queue_struct;
 static uint8_t request_queue_buffer[REQUEST_QUEUE_LEN * sizeof(struct cants_request)];
@@ -492,8 +494,8 @@ void client_init(void)
         DEFAULT_MPU_REGIONS,
         &cli_task_buffer
     };
-    xTaskCreateRestrictedStatic(&task, NULL);
+    xTaskCreateRestrictedStatic(&task, &cants_client_task_handle);
     #else
-    xTaskCreateStatic( cants_client, "CANTSCLI", ARRAY_SIZE(cli_task_stack), NULL, CLIENT_PRIORITY, cli_task_stack, &cli_task_buffer);
+    cants_client_task_handle = xTaskCreateStatic(cants_client, "CANTSCLI", ARRAY_SIZE(cli_task_stack), NULL, CLIENT_PRIORITY, cli_task_stack, &cli_task_buffer);
     #endif
 }

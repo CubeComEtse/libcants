@@ -16,6 +16,9 @@
 
 #define _min(a, b) ((a) < (b) ? (a) : (b))
 
+TaskHandle_t cants_tc_task_handle;
+TaskHandle_t cants_tm_task_handle;
+
 /* TC & TM task related buffers */
 static GLOBAL_RO QueueHandle_t tc_queue = NULL;
 static StaticQueue_t tc_queue_struct;
@@ -31,8 +34,6 @@ static StackType_t tc_task_stack[TC_STACK_SIZE];
 
 static StaticTask_t tm_task_buffer;
 static StackType_t tm_task_stack[TM_STACK_SIZE];
-
-static GLOBAL_RO TaskHandle_t tm_handle;
 
 /** next UTM channel to send */
 static GLOBAL uint8_t utm_ch;
@@ -193,9 +194,9 @@ static void tctm_create_tc_task(void)
         DEFAULT_MPU_REGIONS,
         &tc_task_buffer
     };
-    xTaskCreateRestrictedStatic(&tc_task, NULL);
+    xTaskCreateRestrictedStatic(&tc_task, &cants_tc_task_handle);
     #else
-    xTaskCreateStatic(cants_tc, "CANTSTC", ARRAY_SIZE(tc_task_stack), NULL, TC_PRIORITY, tc_task_stack, &tc_task_buffer);
+    cants_tc_task_handle = xTaskCreateStatic(cants_tc, "CANTSTC", ARRAY_SIZE(tc_task_stack), NULL, TC_PRIORITY, tc_task_stack, &tc_task_buffer);
     #endif
 }
 
@@ -214,9 +215,9 @@ static void tctm_create_tm_task(void)
         DEFAULT_MPU_REGIONS,
         &tm_task_buffer
     };
-    xTaskCreateRestrictedStatic(&tm_task, &tm_handle);
+    xTaskCreateRestrictedStatic(&tm_task, &cants_tc_task_handle);
     #else
-    xTaskCreateStatic(cants_tm, "CANTSTM", ARRAY_SIZE(tm_task_stack), NULL, TM_PRIORITY, tm_task_stack, &tm_task_buffer);
+    cants_tc_task_handle = xTaskCreateStatic(cants_tm, "CANTSTM", ARRAY_SIZE(tm_task_stack), NULL, TM_PRIORITY, tm_task_stack, &tm_task_buffer);
     #endif
 }
 
@@ -272,7 +273,7 @@ void cants_force_keepalive(void)
 {
     if (config.ka_period) {
         force_keepalive = 1;
-        xTaskAbortDelay(tm_handle);
+        xTaskAbortDelay(cants_tc_task_handle);
     }
 }
 

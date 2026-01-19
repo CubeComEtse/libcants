@@ -87,6 +87,10 @@ struct gb_session {
 *@}
 */
 
+/* Task handles - these are deliberately not made static such that the application could extern these to be able to suspend them if needed */
+TaskHandle_t cants_setblock_task_handle;
+TaskHandle_t cants_getblock_task_handle;
+
 /* Set & Get block queue related buffers */
 static GLOBAL_RO QueueHandle_t setblock_queue = NULL;
 static StaticQueue_t setblock_queue_struct;
@@ -457,7 +461,7 @@ static void block_gb_timeout(struct gb_session *session)
 * @param [in] arg ignored
 * @retval None
 */
-static TASK_FUNC void cants_getblock(void *arg)
+static TASK_FUNC void cants_getblock_task(void *arg)
 {
     TickType_t timeout = portMAX_DELAY;
     struct gb_session *session;
@@ -574,7 +578,7 @@ static void block_create_gb_task(void)
 
     #if portUSING_MPU_WRAPPERS
     TaskParameters_t gb_task = {
-        cants_getblock,
+        cants_getblock_task,
         "CANTSGB",
         ARRAY_SIZE(getblock_task_stack),
         NULL,
@@ -583,9 +587,9 @@ static void block_create_gb_task(void)
         DEFAULT_MPU_REGIONS,
         &getblock_task_buffer
     };
-    xTaskCreateRestrictedStatic(&gb_task, NULL);
+    xTaskCreateRestrictedStatic(&gb_task, &cants_getblock_task_handle);
     #else
-    xTaskCreateStatic(cants_getblock, "CANTSGB", ARRAY_SIZE(getblock_task_stack), NULL, GETBLOCK_PRIORITY, getblock_task_stack, &getblock_task_buffer);
+    cants_getblock_task_handle = xTaskCreateStatic(cants_getblock_task, "CANTSGB", ARRAY_SIZE(getblock_task_stack), NULL, GETBLOCK_PRIORITY, getblock_task_stack, &getblock_task_buffer);
     #endif
 }
 
@@ -604,9 +608,9 @@ static void block_create_sb_task(void)
         DEFAULT_MPU_REGIONS,
         &setblock_task_buffer
     };
-    xTaskCreateRestrictedStatic(&sb_task, NULL);
+    xTaskCreateRestrictedStatic(&sb_task, &cants_setblock_task_handle);
     #else
-    xTaskCreateStatic(cants_setblock_task, "CANTSSB", ARRAY_SIZE(setblock_task_stack), NULL, SETBLOCK_PRIORITY, setblock_task_stack, &setblock_task_buffer);
+    cants_setblock_task_handle = xTaskCreateStatic(cants_setblock_task, "CANTSSB", ARRAY_SIZE(setblock_task_stack), NULL, SETBLOCK_PRIORITY, setblock_task_stack, &setblock_task_buffer);
     #endif
 }
 

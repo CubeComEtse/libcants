@@ -30,7 +30,13 @@
  * @param [in] cfg Keep-alive configuration
  * @retval None
  */
-void tctm_init(const struct cants_cfg *cfg);
+void tctm_init(const cants_cfg_t *cfg);
+
+/**
+ * @brief Get internal config
+ * @retval pointer to internal config struct instance
+ */
+cants_cfg_t * tctm_get_config(void);
 
 /**
  * @brief Process TC/TM message

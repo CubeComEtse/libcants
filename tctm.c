@@ -39,7 +39,7 @@ static StackType_t tm_task_stack[TM_STACK_SIZE];
 static GLOBAL uint8_t utm_ch;
 
 /** keep-alive related configuration */
-static GLOBAL struct cants_cfg config;
+static GLOBAL cants_cfg_t config;
 
 /** flag for forcing keepalive message */
 static GLOBAL uint8_t force_keepalive;
@@ -65,7 +65,7 @@ static void cants_send_keepalive(void)
 
     /* destination address is predefined */
     msg.destination = CANTS_KEEPALIVE_ID;
-    msg.source = CANTS_NODE_ID;
+    msg.source = config.node_id;
     msg.type = cants_type_unsolicited_tm;
 
     cnt = config.utm_ch_max - config.utm_ch_min + 1;
@@ -221,7 +221,7 @@ static void tctm_create_tm_task(void)
     #endif
 }
 
-void tctm_init(const struct cants_cfg *cfg)
+void tctm_init(const cants_cfg_t *cfg)
 {
 
     config = *cfg;
@@ -232,6 +232,11 @@ void tctm_init(const struct cants_cfg *cfg)
 
     tctm_create_tc_task();
     tctm_create_tm_task();
+}
+
+cants_cfg_t * tctm_get_config(void)
+{
+    return &config;
 }
 
 uint8_t tctm_process(struct cants_msg *msg)
@@ -256,7 +261,7 @@ void tctm_send_ack(struct cants_msg *msg, uint8_t ack)
 {
     /* set source and destination address */
     msg->destination = msg->source;
-    msg->source = CANTS_NODE_ID;
+    msg->source = config.node_id;
 
     /* set ack or nack flag */
     msg->command &= ~TCTM_RA_MASK;
@@ -302,7 +307,7 @@ uint8_t isr)
 
     msg.command = channel;
     msg.destination = node;
-    msg.source = CANTS_NODE_ID;
+    msg.source = config.node_id;
     msg.type = cants_type_unsolicited_tm;
     msg.length = size;
 

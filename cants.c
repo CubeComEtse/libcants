@@ -120,7 +120,7 @@ static void cants_create_dispatch_task(void)
     #endif
 }
 
-void cants_init(const struct cants_cfg *cfg)
+void cants_init(const cants_cfg_t *cfg)
 {
     /* initialize TC, TM, block transfer and client part of the stack */
     block_init();
@@ -130,6 +130,11 @@ void cants_init(const struct cants_cfg *cfg)
     tctm_init(cfg);
 
     cants_create_dispatch_task();
+}
+
+cants_cfg_t * cants_get_config(void)
+{
+    return tctm_get_config();
 }
 
 /**

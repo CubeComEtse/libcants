@@ -217,7 +217,7 @@ static void tctm_create_tm_task(void)
     };
     xTaskCreateRestrictedStatic(&tm_task, &cants_tc_task_handle);
     #else
-    cants_tc_task_handle = xTaskCreateStatic(cants_tm, "CANTSTM", ARRAY_SIZE(tm_task_stack), NULL, TM_PRIORITY, tm_task_stack, &tm_task_buffer);
+    cants_tm_task_handle = xTaskCreateStatic(cants_tm, "CANTSTM", ARRAY_SIZE(tm_task_stack), NULL, TM_PRIORITY, tm_task_stack, &tm_task_buffer);
     #endif
 }
 
